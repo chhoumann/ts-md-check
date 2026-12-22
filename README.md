@@ -23,12 +23,10 @@ docs/guide.md(7,7): error TS2322: Type 'string' is not assignable to type 'numbe
 
 ## Setup
 
-You need TypeScript 7.1 and Node 22 or later. The package is not on npm yet, so build it from source. Run this in your project:
+You need TypeScript 7.1 and Node 22 or later. Run this in your project:
 
 ```sh
-git clone https://github.com/chhoumann/ts-md-check.git ../ts-md-check
-(cd ../ts-md-check && pnpm install && pnpm build)
-pnpm add -D typescript@7.1 ../ts-md-check
+npm install --save-dev @chhoumann/ts-md-check typescript@7.1
 ```
 
 Include your docs in `tsconfig.json` and name the mapper:
@@ -56,7 +54,7 @@ Include your docs in `tsconfig.json` and name the mapper:
 The `paths` entry lets examples import your package by its public name. Then run:
 
 ```sh
-pnpm exec tsc --runExternalCode
+npx tsc --runExternalCode
 ```
 
 A content mapper is a program that `tsc` starts. Without `--runExternalCode`, TypeScript refuses to start it and reports `TS18068`.
