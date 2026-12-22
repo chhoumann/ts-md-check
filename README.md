@@ -51,7 +51,9 @@ TypeScript refuses to start any content mapper without `--runExternalCode`.
 | ` ```ts must-fail ` | Must have a type error |
 | ` ```ts no-check ` | Ignored |
 
-` ```tsx ` works too, if your config sets `jsx`. Other languages are ignored.
+` ```tsx ` works too, if your config sets `jsx`. The case of the language does not matter. Other languages are ignored.
+
+Other words after the language, such as `title="client.ts"`, are left to your renderer. Spellings that can only mean one of these flags, such as `mustfail`, `nocheck` or `expect-error`, are errors.
 
 Each fence is its own module. It needs its own imports, can use top-level `await`, and can reuse names from other fences.
 
@@ -85,6 +87,8 @@ See `ClientOptions`<!--ts--> for the rest.
 | `` `name.member` `` | A property of a value |
 | `` `Type#member` `` | A member of an instance of the type |
 
+A `<!--ts-->` that does not touch a code span is an error, and so is a `<!--ts` comment that is never closed or is not an import. A note that starts with a space, such as `<!-- ts examples need work -->`, is ignored.
+
 The comments are invisible in rendered Markdown, unless the renderer has HTML turned off.
 
 ## Auditing must-fail
@@ -94,6 +98,19 @@ The comments are invisible in rendered Markdown, unless the renderer has HTML tu
 ```json
 "contentMappers": [{ "package": "@chhoumann/ts-md-check", "options": { "reveal": true } }]
 ```
+
+## Errors
+
+Errors with a `TS` code come from TypeScript. The mapper adds its own:
+
+| Code | Meaning |
+| --- | --- |
+| `md1000` | Internal error in ts-md-check |
+| `md1001` | A `must-fail` example type-checks |
+| `md1002` | A marked code span is not a symbol path |
+| `md1003` | A fence flag is misspelled, or `must-fail` has an error code |
+| `md1004` | An option in `tsconfig.json` is unknown or has the wrong type |
+| `md1005` | A `ts` comment checks nothing |
 
 ## Editors
 

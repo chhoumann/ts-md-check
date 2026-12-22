@@ -1,4 +1,6 @@
 // Real `tsc --noEmit --runExternalCode` on test/fixtures/acme. Expected positions were read off guide.md by hand.
+import { writeFileSync } from "node:fs";
+import { createRequire } from "node:module";
 import { describe, expect, test } from "vitest";
 import { CLIENT, GUIDE, MAPPER, Project, swap, type Edit } from "./project.ts";
 
@@ -19,6 +21,10 @@ describe.concurrent("tsc", () => {
     ["a broken import in a must-fail fence", { [GUIDE]: swap('must-fail\nimport { createClient } from "acme-client"', 'must-fail\n/* why */\nimport { createClient } from "acme"') }, [MUST_FAIL_PASSED, "docs/guide.md(23,30) TS2307"]],
     ["a syntax error in a must-fail fence", { [GUIDE]: swap('("three")', '("three"') }, ["docs/guide.md(24,72) TS1005"]],
     ["an error code after must-fail", { [GUIDE]: swap("must-fail", "must-fail TS2345") }, ["docs/guide.md(21,17) md1003"]],
+    ["a misspelled flag", { [GUIDE]: swap("must-fail", "mustfail") }, ["docs/guide.md(21,7) md1003"]],
+    ["a must-fail fence with only an import", { [GUIDE]: swap('createClient({ baseUrl: "https://api.example.com" }).setRetries("three");', "// nothing") }, [MUST_FAIL_PASSED]],
+    ["an unclosed import comment", { [GUIDE]: (text) => text.split(" -->")[0] }, ["docs/guide.md(3,1) md1005"]],
+    ["a marker that does not touch its code span", { [GUIDE]: swap("`ClientOptions`<", "`ClientOptions` <") }, ["docs/guide.md(57,46) md1005"]],
     ["what must-fail hides, with reveal", { "tsconfig.json": swap('ts-md-check"', 'ts-md-check", "options": { "reveal": true }') }, ["docs/guide.md(24,65) TS2345"]],
     ["a renamed member in prose", { [CLIENT]: swap("createClient.retry", "createClient.retryPolicy") }, ["docs/guide.md(32,34) TS2339", "docs/guide.md(5,32) TS2339"]],
     ["a renamed type in prose", { [GUIDE]: swap("`ClientOptions`", "`ClientOption`") }, ["docs/guide.md(57,31) TS2552"]],
@@ -27,6 +33,13 @@ describe.concurrent("tsc", () => {
     ["a renamed method everywhere but in must-fail", { [CLIENT]: swap("setRetries", "setAttempts") }, ["docs/guide.md(32,10) TS2339", "docs/guide.md(5,87) TS2339"]],
   ])("reports %s", async ([, edits, expected], context) => {
     expect(await new Project(context, edits).errors()).toEqual(expected);
+  });
+
+  test("reports exact positions after bytes that are not UTF-8", async (context) => {
+    const project = new Project(context);
+    const invalid = Buffer.from("```ts\nconst s = '\xff\xc3'; const n: number = s;\nconst m: number = s;\n```\n", "latin1");
+    writeFileSync(project.path(GUIDE), invalid);
+    expect(await project.errors()).toEqual(["docs/guide.md(2,23) TS2322", "docs/guide.md(3,7) TS2322"]);
   });
 
   test("rejects unknown options", async (context) => {
@@ -66,4 +79,9 @@ describe.concurrent("tsc --incremental", () => {
     expect(out).toContain("error TS2322");
     expect(code).not.toBe(0);
   });
+});
+
+test("the package has no importable files, because importing the mapper would start it", (context) => {
+  const { resolve } = createRequire(new Project(context).path("index.js"));
+  expect(() => resolve("@chhoumann/ts-md-check/dist/mapper.mjs")).toThrow(expect.objectContaining({ code: "ERR_PACKAGE_PATH_NOT_EXPORTED" }));
 });

@@ -1,12 +1,16 @@
-/** The three things in a Markdown file that get checked. Everything else is prose. */
+/** The three things in a Markdown file that get checked, and `ts` comments that check nothing. Everything else is prose. */
 export type Item =
   | { kind: "fence"; info: string; infoStart: number; lines: [start: number, end: number][] }
   | { kind: "import"; start: number; end: number }
-  | { kind: "ref"; start: number; end: number };
+  | { kind: "ref"; start: number; end: number }
+  | { kind: "badComment"; start: number; end: number };
 
 /** Blockquote and list markers, then a code fence, then the info string. */
 const FENCE = /^((?:[ \t]*(?:>|(?:[-*+]|\d{1,9}[.)])(?=[ \t])))*)[ \t]*(`{3,}|~{3,})(.*)$/s;
-const REF_MARKER = /^<!--\s*ts\s*-->/;
+const REF_MARKER = /^<!--\s*ts\s*-->/i;
+const IMPORT = /^\s*ts\s+(?=import\b)/i;
+/** `<!--ts` with no space before `ts` is always meant for this mapper. `<!-- ts needs a rewrite -->` is a note. */
+const BAD_COMMENT = /^\s*ts\s*(?:$|import\b)|^ts(?:\s|-*>)/;
 
 /** Finds the checked items in a single pass. Offsets are UTF-16 indices into `md`. */
 export function scan(md: string): Item[] {
@@ -60,10 +64,12 @@ export function scan(md: string): Item[] {
       if (match[0] === "\\") from = next + 1;
       else if (match[0] === "<!--") {
         const close = md.indexOf("-->", next);
+        const body = md.slice(next, close < 0 ? end : close);
+        const directive = IMPORT.exec(body);
+        if (directive && close >= 0) items.push({ kind: "import", start: next + directive[0].length, end: close });
+        else if (BAD_COMMENT.test(body)) items.push({ kind: "badComment", start: match.index, end: close < 0 ? next + body.trimEnd().length : close + 3 });
         // An unclosed comment hides the rest of the document if it starts a line. Otherwise it is text.
         if (close < 0) return /\S/.test(md.slice(md.lastIndexOf("\n", match.index) + 1, match.index)) ? end + 1 : md.length;
-        const directive = /^\s*ts\s+(?=import\b)/.exec(md.slice(next, close));
-        if (directive) items.push({ kind: "import", start: next + directive[0].length, end: close });
         from = close + 3;
         end = lineEnd(from);
       } else {

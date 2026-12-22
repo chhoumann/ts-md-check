@@ -1,3 +1,4 @@
+import { Code } from "./codes.ts";
 import type { Diagnostic, Output, TransformResult } from "./protocol.ts";
 import { scan, type Item } from "./scan.ts";
 import { Virtual } from "./virtual.ts";
@@ -7,11 +8,14 @@ export interface Options {
   reveal?: boolean;
 }
 
-/** Codes of the errors this mapper reports. TypeScript prints them as md1001 and so on. */
-const Code = { MustFailPassed: 1001, BadRef: 1002, BadFlag: 1003 } as const;
-
 const NAME = "[\\p{ID_Start}_$][\\p{ID_Continue}$]*";
 const REF = new RegExp(`^(${NAME}(?:\\.${NAME})*)(?:#(${NAME}))?(\\(\\))?$`, "u");
+
+/** A word in the info string, including a quoted value such as `title="a b"`. */
+const FLAG = /(?:=(?:"[^"]*"|'[^']*')|\S)+/g;
+const ERROR_CODE = /^(?:ts)?\d{4,5}$/i;
+/** Spellings that can only be meant as must-fail (group 1) or no-check. */
+const MISSPELLED = /^[{,:]?(?:(must[-_]?fail|expect[-_]?error)|no[-_]?check)(?![\w-])/i;
 
 /** Whitespace, comments and import statements at the top of a fence. */
 const IMPORTS = /^(?:\s+|\/\/.*|\/\*[^]*?\*\/|import\b(?!\s*[.(])[^;"'`]*(["']).*?\1(?:\s*with\s*\{[^}]*\})?\)?;?)*/;
@@ -27,7 +31,10 @@ export function transform(md: string, options: Options): TransformResult {
   for (const [index, item] of scan(md).entries()) {
     if (item.kind === "import") prose.verbatim(item.start, item.end).synth("\n;\n");
     else if (item.kind === "ref") reference(prose, item, index, diagnostics);
-    else {
+    else if (item.kind === "badComment") {
+      const messageText = "This comment checks nothing. Write `<!--ts import ... -->`, or put `<!--ts-->` directly after a code span that fits on one line.";
+      diagnostics.push({ messageText, start: item.start, length: item.end - item.start, code: Code.BadComment });
+    } else {
       const output = fence(md, item, diagnostics, options);
       if (output) supplemental.push(output);
     }
@@ -53,9 +60,21 @@ function reference(out: Virtual, { start, end }: Item & { kind: "ref" }, index: 
 
 function fence(md: string, { info, infoStart, lines }: Item & { kind: "fence" }, diagnostics: Diagnostic[], options: Options): Output | undefined {
   // The language ends at a space or at renderer syntax such as `ts{1,3}` or `ts:line-numbers`.
-  const language = /^\s*([^\s{:,]*)/.exec(info)![1];
-  const flags = info.trim().split(/\s+/).slice(1);
-  if (!["ts", "typescript", "tsx"].includes(language) || flags.includes("no-check")) return undefined;
+  const [prefix, name] = /^\s*([^\s{:,]*)/.exec(info)!;
+  const language = name.toLowerCase();
+  const flags = [...info.slice(prefix.length).matchAll(FLAG)].map((match) => ({ text: match[0], start: infoStart + prefix.length + match.index }));
+  if (!["ts", "typescript", "tsx"].includes(language) || flags.some(({ text }) => text === "no-check")) return undefined;
+
+  const mustFail = flags.find(({ text }) => text === "must-fail");
+  for (const { text, start } of flags) {
+    const misspelled = MISSPELLED.exec(text);
+    let messageText;
+    if (mustFail && ERROR_CODE.test(text))
+      messageText = `must-fail cannot check for ${text}, because TypeScript does not tell content mappers which errors it found. Remove the code.`;
+    else if (misspelled && text !== "must-fail")
+      messageText = `Unknown flag '${text}'. Write '${misspelled[1] ? "must-fail" : "no-check"}' as a separate word.`;
+    if (messageText) diagnostics.push({ messageText, start, length: text.length, code: Code.BadFlag });
+  }
 
   const out = new Virtual(md);
   for (const [start, end] of joinLines(lines)) out.verbatim(start, end);
@@ -64,18 +83,10 @@ function fence(md: string, { info, infoStart, lines }: Item & { kind: "fence" },
   out.synth("\nexport {};\n");
   const output: Output = { text: out.text, extension: language === "tsx" ? ".tsx" : ".ts", mappings: out.mappings };
 
-  const mustFail = flags.indexOf("must-fail");
-  if (mustFail < 0) return output;
-  const flagStart = infoStart + info.indexOf("must-fail");
-  const code = flags[mustFail + 1] ?? "";
-  if (/^TS\d+$/.test(code)) {
-    const messageText = `must-fail cannot check for ${code}, because TypeScript does not tell content mappers which errors it found. Remove the code.`;
-    diagnostics.push({ messageText, start: md.indexOf(code, flagStart), length: code.length, code: Code.BadFlag });
-  }
-  if (!options.reveal)
+  if (mustFail && !options.reveal)
     output.diagnosticDirectives = {
       unusedExpectDirectiveDiagnostics: [{ code: Code.MustFailPassed, messageText: "This example is marked must-fail, but it type-checks." }],
-      directives: [[flagStart, "must-fail".length, bodyStart, codeEnd, 1]],
+      directives: [[mustFail.start, mustFail.text.length, bodyStart, codeEnd, 1]],
     };
   return output;
 }

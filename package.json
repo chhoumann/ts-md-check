@@ -19,6 +19,9 @@
   "files": [
     "dist"
   ],
+  "exports": {
+    "./package.json": "./package.json"
+  },
   "engines": {
     "node": ">=22"
   },
@@ -37,6 +40,7 @@
   },
   "scripts": {
     "build": "esbuild src/mapper.ts --bundle --platform=node --format=esm --target=node22 --outfile=dist/mapper.mjs",
+    "prepack": "pnpm build",
     "test": "pnpm build && vitest run",
     "check": "tsc --noEmit && oxlint --deny-warnings && knip && pnpm test"
   },

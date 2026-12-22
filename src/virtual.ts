@@ -16,9 +16,13 @@ export class Virtual {
     return this;
   }
 
-  /** Appends a slice of the source, mapped one-to-one. */
+  /**
+   * Appends a slice of the source, mapped one-to-one. U+FFFD stays unmapped, because it can stand for a byte that is
+   * not UTF-8. TypeScript compares mapped text with the original bytes and rejects the whole file if they differ.
+   */
   verbatim(start: number, end: number): this {
-    if (end > start) this.mappings.push([this.text.length, end - start, start, end - start, 0]);
+    for (const { 0: { length }, index } of this.source.slice(start, end).matchAll(/[^\uFFFD]+/g))
+      this.mappings.push([this.text.length + index, length, start + index, length, 0]);
     return this.synth(this.source.slice(start, end));
   }
 }

@@ -1,6 +1,7 @@
 // The process TypeScript starts: JSON-RPC over stdio. stdout carries protocol messages only.
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
+import { Code } from "./codes.ts";
 import { decoder, encode } from "./framing.ts";
 import { transform, type Options } from "./transform.ts";
 
@@ -31,7 +32,7 @@ const methods: Record<string, (params: Request["params"]) => unknown> = {
       return transform(content, projects.get(projectHandle) ?? {});
     } catch (error) {
       // TypeScript stops using a mapper that crashes or returns errors, so a failure must stay inside its own file.
-      const diagnostic = { messageText: `Internal error in ts-md-check: ${error}`, start: 0, length: 0, code: 1000 };
+      const diagnostic = { messageText: `Internal error in ts-md-check: ${error}`, start: 0, length: 0, code: Code.Internal };
       return { text: "export {};\n", extension: ".ts", diagnostics: [diagnostic] };
     }
   },
@@ -43,8 +44,8 @@ function canonical(options: object): string {
 
 function optionDiagnostics(options: object) {
   return Object.entries(options).flatMap(([name, value]) => {
-    if (name !== "reveal") return [{ path: [name], messageText: `Unknown option '${name}'.`, code: 1004 }];
-    if (typeof value !== "boolean") return [{ path: [name], messageText: "Option 'reveal' must be true or false.", code: 1004 }];
+    if (name !== "reveal") return [{ path: [name], messageText: `Unknown option '${name}'.`, code: Code.BadOption }];
+    if (typeof value !== "boolean") return [{ path: [name], messageText: "Option 'reveal' must be true or false.", code: Code.BadOption }];
     return [];
   });
 }

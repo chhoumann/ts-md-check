@@ -47,8 +47,8 @@ describe.concurrent("tsc --lsp", () => {
     expect(await lsp.diagnostics(GUIDE)).toEqual([]);
     lsp.change(CLIENT, swap("count: number", "count: any")(project.read(CLIENT)));
     expect(await lsp.diagnostics(GUIDE)).toEqual(["20:6 1001"]);
-    lsp.change(GUIDE, "\uD800 <!--ts import { ```ts must-fail\n> ~~~ts\n`");
-    await lsp.diagnostics(GUIDE);
+    lsp.change(GUIDE, "<!--ts import { ```ts must-fail\n> ~~~ts\n`");
+    expect(await lsp.diagnostics(GUIDE)).toEqual(["0:0 1005"]);
     lsp.change(CLIENT, project.read(CLIENT));
     lsp.change(GUIDE, project.read(GUIDE));
     expect(await lsp.diagnostics(GUIDE)).toEqual([]);

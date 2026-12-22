@@ -14,10 +14,9 @@ function checked(md: string) {
 describe("ignores", () => {
   test.for(Object.entries({
     "unmarked inline code": "`npm install` `README.md` `retry` `foo.bar()` `--runExternalCode` `a.b.c` `Client#x` `$HOME`",
-    "a marker that does not touch a code span": "retry<!--ts--> and `retry` <!--ts-->",
     "the syntax shown in a longer code span": "`` `foo.bar`<!--ts--> ``",
-    "an escaped backtick": "\\`foo.bar`<!--ts-->",
-    "other comments": "<!-- typescript import x --> <!--tsx-->`a`<!--todo-->",
+    "an escaped backtick": "\\`foo.bar`",
+    "other comments": "<!-- typescript import x --> <!--tsx-->`a`<!--todo--> <!-- ts needs a rewrite --> <!--ts: todo--> <!-- open",
     "commented-out references and fences": "<!--\n`foo`<!- -ts- ->\n```ts\nbroken(\n```\n-->",
     "a fence shown in a longer fence": "````md\n```ts\nbroken(\n```\n`x.y`<!--ts-->\n````",
     "a list fence in another language": "- ```bash\n  a\n  ```\n",
@@ -46,6 +45,66 @@ describe("finds", () => {
   test("fences that end with their blockquote or with the file", () => {
     expect(checked("> > ```tsx\n> > a\n> outside\n```ts\nb").fences).toEqual(["a\n", "b"]);
   });
+});
+
+describe("fence info", () => {
+  /** The code and source text of each error, and whether the fence is checked and must fail. */
+  const read = (info: string) => {
+    const md = `\`\`\`${info}\na;\n\`\`\``;
+    const { diagnostics, supplemental } = transform(md, {});
+    const [directive] = supplemental[0]?.diagnosticDirectives?.directives ?? [];
+    return {
+      errors: diagnostics.map(({ code, start, length }) => `${code} ${md.slice(start, start + length)}`),
+      checked: supplemental.length === 1,
+      mustFailAt: directive?.[0],
+    };
+  };
+
+  test.for([
+    ["ts must-fail TS2345", "TS2345"],
+    ["ts must-fail ts2345", "ts2345"],
+    ["ts must-fail 2345", "2345"],
+    ["ts TS2345 must-fail", "TS2345"],
+    ['ts must-fail title="a b" TS2345', "TS2345"],
+    ["ts mustfail", "mustfail"],
+    ["ts must_fail", "must_fail"],
+    ["ts Must-Fail", "Must-Fail"],
+    ["ts {must-fail}", "{must-fail}"],
+    ["ts must-fail=TS2345", "must-fail=TS2345"],
+    ["ts,must-fail", ",must-fail"],
+    ["ts expect-error", "expect-error"],
+    ["ts nocheck", "nocheck"],
+    ["ts noCheck", "noCheck"],
+  ])("rejects %s", ([info, flag]) => {
+    expect(read(info).errors).toEqual([`1003 ${flag}`]);
+  });
+
+  test.for([
+    'ts title="foo.ts"', "ts {1,3} showLineNumbers", "ts:line-numbers {2}", "ts{1,3}", "ts twoslash", "ts [must-fail demo]",
+    "ts showLineNumbers=2024", "ts must-failure", 'ts title="the no-check flag"', "ts title='a must-fail b'", 'ts title="nocheck"',
+  ])("checks %s normally", (info) => {
+    expect(read(info)).toEqual({ errors: [], checked: true, mustFailAt: undefined });
+  });
+
+  test("finds the flag after a title that mentions it", () => {
+    expect(read('ts title="a must-fail b" must-fail').mustFailAt).toBe(28);
+  });
+
+  test("ignores the case of the language, like GitHub", () => {
+    expect(["TS", "TypeScript", "TSX"].map((info) => read(info).checked)).toEqual([true, true, true]);
+  });
+});
+
+test.for([
+  ["a marker after plain text", "retry<!--ts-->", "<!--ts-->"],
+  ["a marker after a space", "`retry` <!-- ts -->", "<!-- ts -->"],
+  ["a marker after a code span on two lines", "`a.\nb`<!--ts-->", "<!--ts-->"],
+  ["a misspelled import", '<!--ts improt { a } from "a" -->', '<!--ts improt { a } from "a" -->'],
+  ["an unclosed import", '<!-- ts import { a } from "a"\n\n```ts\na;\n```', '<!-- ts import { a } from "a"'],
+  ["an unclosed marker", "`a`<!--ts->\ntext", "<!--ts->"],
+])("reports %s", ([, md, comment]) => {
+  const { diagnostics } = transform(md, {});
+  expect(diagnostics.map(({ code, start, length }) => [code, md.slice(start, start + length)])).toEqual([[1005, comment]]);
 });
 
 describe("must-fail", () => {

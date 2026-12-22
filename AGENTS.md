@@ -7,6 +7,7 @@ A TypeScript 7.1 content mapper that type-checks Markdown. TypeScript starts `di
 | `src/scan.ts` | Finds fences, import comments and marked code spans |
 | `src/transform.ts` | Turns them into virtual TypeScript with a span map |
 | `src/virtual.ts` | Builds text and span map together |
+| `src/codes.ts` | The `md` error codes, listed in the README |
 | `src/mapper.ts` | JSON-RPC methods, options and `configIdentity` |
 | `src/framing.ts` | Message framing, shared with the LSP tests |
 | `test/fixtures/acme` | The project that the `tsc` and LSP tests copy and edit |
