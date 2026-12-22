@@ -1,21 +1,33 @@
 # ts-md-check
 
-Type-check the TypeScript in your Markdown docs with `tsc`.
+When you run `tsc`, ts-md-check type-checks the TypeScript examples in your Markdown docs, and any symbol names you mark in the prose. It is a [content mapper](https://www.typescriptlang.org/docs/handbook/content-mappers/introduction.html), the TypeScript 7.1 feature that lets `tsc` check files that are not TypeScript.
 
-When an API changes, the examples and symbol names in your docs that no longer match become compile errors at the right line of the `.md` file:
+Say your guide has this example, and `client.get` returns a `Promise<string>`:
+
+````md
+# Client guide
+
+```ts
+import { createClient } from "acme-client";
+
+const client = createClient({ baseUrl: "/" });
+const users: number = await client.get("/users");
+```
+````
+
+`tsc` reports the error at its position in the Markdown file:
 
 ```text
-docs/guide.md(15,7): error TS2322: Type 'string' is not assignable to type 'number'.
-docs/guide.md(21,7): error md1001: This example is marked must-fail, but it type-checks.
+docs/guide.md(7,7): error TS2322: Type 'string' is not assignable to type 'number'.
 ```
-
-It is a content mapper for TypeScript 7.1. It never runs your examples, writes no files and has no runtime dependencies.
 
 ## Setup
 
-You need TypeScript 7.1 and Node 22 or later. The package is not on npm yet, so build it from this repo with `pnpm install && pnpm build` and add it to your project by path:
+You need TypeScript 7.1 and Node 22 or later. The package is not on npm yet, so build it from source. Run this in your project:
 
 ```sh
+git clone https://github.com/chhoumann/ts-md-check.git ../ts-md-check
+(cd ../ts-md-check && pnpm install && pnpm build)
 pnpm add -D typescript@7.1 ../ts-md-check
 ```
 
@@ -28,34 +40,47 @@ Include your docs in `tsconfig.json` and name the mapper:
     "noEmit": true,
     "module": "esnext",
     "moduleResolution": "bundler",
-    "paths": { "acme-client": ["./src/index.ts"] }
+    "paths": {
+      "acme-client": ["./src/index.ts"]
+    }
   },
-  "include": ["src", "docs"],
-  "contentMappers": [{ "package": "@chhoumann/ts-md-check" }]
+  "include": ["src", "docs", "README.md"],
+  "contentMappers": [
+    {
+      "package": "@chhoumann/ts-md-check"
+    }
+  ]
 }
 ```
 
 The `paths` entry lets examples import your package by its public name. Then run:
 
 ```sh
-tsc --noEmit --runExternalCode
+pnpm exec tsc --runExternalCode
 ```
 
-TypeScript refuses to start any content mapper without `--runExternalCode`.
+A content mapper is a program that `tsc` starts. Without `--runExternalCode`, TypeScript refuses to start it and reports `TS18068`.
+
+### Incremental builds
+
+`tsc --incremental` works. Your docs are checked again when the mapper's code or options change, even if its version stays the same.
 
 ## Code fences
 
 | Fence | Meaning |
 | --- | --- |
 | ` ```ts ` or ` ```typescript ` | Must type-check |
+| ` ```tsx ` | Must type-check |
 | ` ```ts must-fail ` | Must have a type error |
 | ` ```ts no-check ` | Ignored |
 
-` ```tsx ` works too, if your config sets `jsx`. The case of the language does not matter. Other languages are ignored.
+The case of the language does not matter. Fences in other languages are ignored, including `mts` and `cts`.
 
-Other words after the language, such as `title="client.ts"`, are left to your renderer. Spellings that can only mean one of these flags, such as `mustfail`, `nocheck` or `expect-error`, are errors.
+JSX needs the `jsx` option and JSX types. For React, set `"jsx": "react-jsx"` and install `@types/react`.
 
 Each fence is its own module. It needs its own imports, can use top-level `await`, and can reuse names from other fences.
+
+### Examples that must fail
 
 Use `must-fail` to show code that your types reject:
 
@@ -67,7 +92,36 @@ createClient({ baseUrl: "/" }).setRetries("three");
 ```
 ````
 
-If the types later accept this code, the docs fail to compile. Imports at the top of the fence are still checked normally, so a broken import cannot satisfy `must-fail`.
+If your types later accept this code, `tsc` fails with `md1001`. Imports at the top of the fence are still checked normally, so a broken import there cannot satisfy `must-fail`.
+
+Any other type error does satisfy it, including one caused by your compiler options. With `noUnusedLocals`, an unused variable is enough. In a project that compiles to CommonJS, so is a top-level `await`. If your project has either setting, check your docs with a separate `tsconfig.json` that does not.
+
+### Auditing `must-fail`
+
+Set `reveal` to print the errors that `must-fail` hides:
+
+```json
+"contentMappers": [
+  {
+    "package": "@chhoumann/ts-md-check",
+    "options": { "reveal": true }
+  }
+]
+```
+
+Use it for a one-off review, then remove it. While it is on, `tsc` fails on every correct `must-fail` example, and `md1001` is off, so an example that wrongly type-checks reports nothing.
+
+### Flag mistakes
+
+Common misspellings such as `mustfail`, `nocheck` and `expect-error` are errors:
+
+```text
+docs/guide.md(3,7): error md1003: Unknown flag 'mustfail'. Write 'must-fail' as a separate word.
+```
+
+An error code, as in `must-fail TS2345`, is also an error. TypeScript 7.1 does not tell a content mapper which errors it found, so the mapper could not verify the code.
+
+Any other word, such as `title="client.ts"`, is left to your Markdown renderer. That includes typos the mapper does not recognize. A `must-fial` fence is checked as plain `ts`: you see its type error if it has one, and nothing if it type-checks.
 
 ## Symbols in prose
 
@@ -83,23 +137,15 @@ See `ClientOptions`<!--ts--> for the rest.
 | Reference | Meaning |
 | --- | --- |
 | `` `name` `` | An imported value or type |
-| `` `name()` `` | A value |
+| `` `name()` `` | A value. It does not have to be callable |
 | `` `name.member` `` | A property of a value |
 | `` `Type#member` `` | A member of an instance of the type |
 
-A `<!--ts-->` that does not touch a code span is an error, and so is a `<!--ts` comment that is never closed or is not an import. A note that starts with a space, such as `<!-- ts examples need work -->`, is ignored.
-
 The comments are invisible in rendered Markdown, unless the renderer has HTML turned off.
 
-## Auditing must-fail
+A `ts` comment that checks nothing is an error. That covers a `<!--ts-->` that does not touch a code span, a `<!--ts` comment that is not an import, and one that is never closed. An ordinary note such as `<!-- ts examples need work -->` is ignored.
 
-`must-fail` hides the errors it expects. Set `reveal` to print them and check that each example fails for the reason you meant:
-
-```json
-"contentMappers": [{ "package": "@chhoumann/ts-md-check", "options": { "reveal": true } }]
-```
-
-## Errors
+## Error codes
 
 Errors with a `TS` code come from TypeScript. The mapper adds its own:
 
@@ -118,15 +164,25 @@ Hover, Go to Definition, Find References and Rename work in fences and on marked
 
 This is tested with raw requests to `tsc --lsp --stdio`, with `initializationOptions: { "runExternalCode": true }`. The VS Code extension has not been tested yet.
 
-## Known limits
+## Scope and limits
 
-- **`must-fail` accepts any type error, even the wrong one.** You cannot write `must-fail TS2345`. TypeScript 7.1 never tells a content mapper which errors it found, so the code could not be verified, and the mapper rejects it. Use `reveal` to audit.
-- Syntax errors are always reported, including in `must-fail` fences. An unclosed comment is reported at the wrong line.
+ts-md-check only checks. It never runs your examples and does not compile them to JavaScript. Keep `noEmit` on, because with `declaration` enabled TypeScript writes `.d.ts` files for your docs.
+
+- Your compiler options apply to every fence. `noUnusedLocals` also reports unused variables in normal examples.
+- Only `.md` files are checked. MDX is not supported.
+- A broken import after the first statement satisfies `must-fail`. Keep imports at the top.
+- Syntax errors are always reported, including in `must-fail` fences. An unclosed `/*` comment can be reported at the wrong line.
+- A plain `` `name` `` must be imported in a comment, even if it is a global. The other forms work with globals, as in `` `fetch()` ``, `` `Promise.all` `` and `` `Response#json()` ``.
 - `Type#member` does not work for generic types such as `Map#get`.
-- A plain `` `name` `` must be imported in a comment. Globals only work as `` `fetch()` `` or `` `Promise.all` ``.
-- Your compiler options apply to fences. `noUnusedLocals` reports unused example variables, and top-level `await` needs a project that compiles to ES modules. A separate `tsconfig.json` for docs avoids both.
+- `acme.Client` fails with `TS2339` if `acme` is a namespace import and `Client` is a type. Import the type by name.
 - A checked code span must fit on one line.
-- MDX is not supported.
+- Stray bytes that are not UTF-8 are fine, with one exception. A surrogate encoded as UTF-8 (such as `ED A0 80`), in or before checked code, fails the whole file with `TS18073`.
+
+## Development
+
+`pnpm check` runs the type checker, the linters, a fresh build and all tests.
+
+The build is one file of about 11 kB with no runtime dependencies. There is no JavaScript API. Only `package.json` is exported, because importing `dist/mapper.mjs` would start the mapper.
 
 ## License
 
