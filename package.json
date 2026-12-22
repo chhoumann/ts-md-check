@@ -19,6 +19,9 @@
   "files": [
     "dist"
   ],
+  "publishConfig": {
+    "access": "public"
+  },
   "exports": {
     "./package.json": "./package.json"
   },
@@ -42,9 +45,13 @@
     "build": "esbuild src/mapper.ts --bundle --platform=node --format=esm --target=node22 --outfile=dist/mapper.mjs",
     "prepack": "pnpm build",
     "test": "pnpm build && vitest run",
-    "check": "tsc --noEmit && oxlint --deny-warnings && knip && pnpm test"
+    "check": "tsc --noEmit && oxlint --deny-warnings && knip && pnpm test",
+    "version-packages": "changeset version",
+    "release:check": "pnpm check",
+    "release": "npm publish --provenance"
   },
   "devDependencies": {
+    "@changesets/cli": "^3.2.0",
     "@types/node": "^24.19.5",
     "esbuild": "^0.28.2",
     "knip": "^6.56.0",
