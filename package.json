@@ -1,0 +1,56 @@
+{
+  "name": "@chhoumann/ts-md-check",
+  "version": "0.1.0",
+  "description": "Type-check the TypeScript in your Markdown docs with tsc.",
+  "license": "MIT",
+  "author": "Christian Bager Bach Houmann",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/chhoumann/ts-md-check.git"
+  },
+  "keywords": [
+    "typescript",
+    "markdown",
+    "docs",
+    "content-mapper",
+    "type-check"
+  ],
+  "type": "module",
+  "files": [
+    "dist"
+  ],
+  "engines": {
+    "node": ">=22"
+  },
+  "packageManager": "pnpm@11.29.1",
+  "typescript": {
+    "contentMapper": {
+      "exec": [
+        "node",
+        "./dist/mapper.mjs"
+      ],
+      "extensions": [
+        ".md"
+      ],
+      "dynamicConfig": true
+    }
+  },
+  "scripts": {
+    "build": "esbuild src/mapper.ts --bundle --platform=node --format=esm --target=node22 --outfile=dist/mapper.mjs",
+    "test": "pnpm build && vitest run",
+    "check": "tsc --noEmit && oxlint --deny-warnings && knip && pnpm test"
+  },
+  "devDependencies": {
+    "@types/node": "^24.19.5",
+    "esbuild": "^0.28.2",
+    "knip": "^6.56.0",
+    "oxlint": "^1.98.0",
+    "typescript": "7.1.2",
+    "vitest": "^5.1.2"
+  },
+  "knip": {
+    "ignore": [
+      "test/fixtures/**"
+    ]
+  }
+}
