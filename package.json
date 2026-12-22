@@ -1,6 +1,6 @@
 {
   "name": "@chhoumann/ts-md-check",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Type-check the TypeScript in your Markdown docs with tsc.",
   "license": "MIT",
   "author": "Christian Bager Bach Houmann",
